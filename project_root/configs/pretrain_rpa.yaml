@@ -1,42 +1,69 @@
-# configs/pretrain_rpa_v1.yaml
-experiment_name: "hgg_pretrain_rpa_mask50"
+# configs/pretrain_rpa.yaml
 
-# 1. 任务类型定义 (决定加载哪个 Solver)
-task_type: "pretrain" 
-device: "cuda"
+# 1. [实验元信息]
+experiment:
+  name: "pretrain_rpa_v1"       # 实验名称，用于生成文件夹
+  description: "使用RPA任务进行Mask预训练"
+  seed: 42                      # 随机种子，保证可复现
+  device: "cuda:2"              # 指定设备
 
-# 2. 模型组装 (工厂模式)
-model:
-  backbone:
-    type: "HGGNet"
-    in_channels: 16
-    hidden_channels: 128
-  head:
-    type: "RPAHead"
-    dropout: 0.1
-
-# 3. 数据流水线
-dataset:
-  type: "CircuitDataset"
-  root: "./data/raw"
-  split_file: "./data/splits/train_v1.txt"
+# 2. [数据加载]
+data:
+  type: "CircuitDataLoader"    # dataloader 构建器
+  dataset:
+    type: "CircuitDataset"      # 对应 Registry 中的名字
+    root_dir: "/home/lzy/data/CircuitNet/processed_N28_graph_v3/pretrain_data"
+    # split: "train"
+  split_ratio: [0.8, 0.1, 0.1]
+  # split_dir: "./data/splits"  # 可选：包含 train.txt/val.txt/test.txt
   loader:
-    batch_size: 32
-    num_workers: 8
-    pin_memory: True
-  collator:
-    type: "MaskCollator"
-    mask_ratio: 0.5
+    batch_size: 1
+    num_workers: 4
+    shuffle: true
+    # samples_per_epoch: 10000  # 可选：按采样数固定每个 epoch 长度
+  # masking:                      # 预训练特有的参数
+  #   enable: true
+  #   ratio: 0.5
 
-# 4. 训练策略 (Solver 使用)
+# 3. [模型结构] (Backbone + Head)
+model:
+  
+  backbone:
+    type: "SimpleHGNN"              # 对应 Registry 中的名字
+    params:                         # 根据模型初始化参数设置
+      # in_channels: 9              
+      hidden_channels: 128
+      # num_layers: 3
+      out_channels: 128
+  head:
+    type: "SimpleMLP"             # 任务头
+    params:
+      in_channels: 128
+      hidden_channels: 64
+      out_channels: 1
+
+
+# 4. [求解器/训练器]
 solver:
-  epochs: 200
+  type: "PretrainSolver"        # 核心：决定了使用哪个 Trainer
+  
+  # 优化器参数
   optimizer:
     type: "AdamW"
-    lr: 0.001
-    weight_decay: 0.01
-  lr_scheduler:
-    type: "CosineAnnealingLR"
-    T_max: 200
-  log_interval: 50
-  checkpoint_interval: 10
+    lr: 1.0e-3
+    weight_decay: 1.0e-4
+  
+  # 调度器参数
+  scheduler:
+    type: "StepLR"
+    step_size: 20
+    gamma: 0.5
+
+  # 训练循环控制
+  max_epochs: 100
+  val_freq: 5                   # 每多少个 Epoch 验证一次
+  log_interval: 10              # 每多少个 Step 打印一次日志
+  
+  # 路径控制 (通常由代码自动生成，这里可以指定根目录)
+  output_root: "./experiments"
+  resume_path: null             # 如果需要续训，填入 "/path/to/epoch_xx.pth"
