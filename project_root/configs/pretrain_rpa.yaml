@@ -1,0 +1,42 @@
+# configs/pretrain_rpa_v1.yaml
+experiment_name: "hgg_pretrain_rpa_mask50"
+
+# 1. 任务类型定义 (决定加载哪个 Solver)
+task_type: "pretrain" 
+device: "cuda"
+
+# 2. 模型组装 (工厂模式)
+model:
+  backbone:
+    type: "HGGNet"
+    in_channels: 16
+    hidden_channels: 128
+  head:
+    type: "RPAHead"
+    dropout: 0.1
+
+# 3. 数据流水线
+dataset:
+  type: "CircuitDataset"
+  root: "./data/raw"
+  split_file: "./data/splits/train_v1.txt"
+  loader:
+    batch_size: 32
+    num_workers: 8
+    pin_memory: True
+  collator:
+    type: "MaskCollator"
+    mask_ratio: 0.5
+
+# 4. 训练策略 (Solver 使用)
+solver:
+  epochs: 200
+  optimizer:
+    type: "AdamW"
+    lr: 0.001
+    weight_decay: 0.01
+  lr_scheduler:
+    type: "CosineAnnealingLR"
+    T_max: 200
+  log_interval: 50
+  checkpoint_interval: 10
